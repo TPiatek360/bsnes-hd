@@ -1,0 +1,70 @@
+HD Sprite Enhancement Roadmap
+=============================
+
+Current Status: Alpha / Prototype Implemented
+---------------------------------------------
+
+Completed Features
+------------------
+[x] **Core Data Structures**: `HDSprite` and `HDSpritePack` implemented to manage high-res assets.
+[x] **Asset Loading**: System to load `manifest.bml` and PNG textures from `hd-packs/<ROM_HASH>/`.
+[x] **Sprite Hashing**: Unique CRC-64 hash generation based on SNES sprite attributes (Tile ID, Palette, Size, Priority, Flips).
+[x] **Rendering Pipeline Hook**: Logic injected into `PPU::renderObject` (ppu-fast) to intercept standard sprite rendering.
+[x] **HD Rendering**: Direct rendering of scaled high-res textures into the PPU's output buffer, respecting standard sprite priority and transparency.
+[x] **Documentation**: `HD_sprite_instructions.txt` created for end-users/modders.
+
+Immediate Next Steps (Critical)
+-------------------------------
+[ ] **Hash Dumper / Logger**: Implement a mechanism to log or display the hash of currently rendered sprites. Without this, modders cannot identify which sprites to replace.
+    *   *Idea:* A hotkey to dump unique hashes seen in the current frame to a log file.
+[ ] **Build & Verification**: Compile the project and verify visual output.
+    *   *Focus:* Ensure coordinate mapping aligns perfectly with original sprites.
+    *   *Focus:* Verify z-ordering (priority) works correctly against backgrounds and other sprites.
+[ ] **Windowing & Clipping Verification**: rigorous testing of the windowing logic (masking) to ensure HD sprites don't draw over HUDs or masked areas incorrectly.
+
+Quality of Life (QoL) Improvements
+----------------------------------
+[ ] **Hot-Reloading**: Ability to reload `manifest.bml` and textures without restarting the emulator (e.g., via a hotkey or detecting file changes). Essential for efficient pack creation.
+[ ] **Debug Overlay**: An on-screen debug mode that draws boxes around sprites and displays their Hash ID next to them.
+[ ] **Soft-Patching / IPS Support**: Ensure the ROM hash calculation accounts for (or ignores) patches correctly so packs work on patched games (e.g., fan translations).
+
+Future Goals: HD Backgrounds & Environments
+-------------------------------------------
+This section outlines the plan for extending replacement capabilities to non-sprite graphics (Backgrounds, Maps, and Mode 7).
+
+### 1. HD Tile Replacement (Standard BG1-BG4)
+Target: Text, HUD elements, and simple repeating patterns (bricks, grass).
+*   **Method**: Intercept `PPU::renderBackground`. Similar to sprites, identify individual 8x8 tiles.
+*   **Hashing Strategy**: Hash (Tile Index | Palette | H-Flip | V-Flip).
+*   **Rendering**: 
+    *   If an HD replacement exists for an 8x8 tile, render it to the output buffer scaled.
+    *   Must handle "Mosaic" effects (pixelation) correctly.
+*   **Challenges**: 
+    *   Volume: There are thousands of tiles per frame vs 128 sprites. Hashing must be extremely optimized (e.g., caching hashes per VRAM update).
+    *   Seams: High-res tiles might show seams at the edges where they connect.
+
+### 2. HD Mode 7 Texture Replacement
+Target: The "floor" or "map" in games like F-Zero, Mario Kart, Final Fantasy VI (World Map).
+*   **Context**: Mode 7 uses a 128x128 tilemap (1024x1024 pixels) that wraps.
+*   **Method**: Allow loading a single large texture (e.g., 40964x4096 PNG) that overrides the entire Mode 7 VRAM map.
+*   **Implementation**: 
+    *   In `PPU::renderMode7HD`, instead of fetching a color from VRAM/Tilemap, sample UV coordinates from the custom high-res texture.
+    *   This pairs perfectly with `bsnes-hd`'s existing high-resolution perspective math.
+
+### 3. HD Scene/Layer Replacement (Advanced)
+Target: Pre-rendered backgrounds, Skyboxes, intricate environments that can't be tile-replaced easily.
+*   **Concept**: Replace the entire BG layer with a high-res image that scrolls with the camera.
+*   **Identification**: 
+    *   Hash the *entire* visible tilemap (or a checksum of specific VRAM areas) to "fingerprint" the current scene.
+    *   Or, use heuristics (e.g., "If VRAM at address X contains Y, load background Z").
+*   **Rendering**: 
+    *   Calculate the viewport scroll (HOFS/VOFS registers).
+    *   Render a "window" of the large HD background image corresponding to these coordinates.
+    *   Layering: Must respect BG priorities to allow sprites to walk "behind" or "in front" of parts of the scene.
+
+Advanced Features
+-----------------
+[ ] **Animation Overrides**: Allow a single static SNES sprite frame to map to a multi-frame animation sequence (e.g., idle breathing).
+[ ] **Palette Remapping**: Allow identifying sprites by hash but ignoring the specific palette index, then re-coloring the HD asset dynamically (or selecting from a set of HD assets based on palette). currently, different palette swaps require separate texture entries.
+[ ] **Vector/SVG Support**: Support for scalable vector graphics that render sharply at any output resolution.
+[ ] **Widescreen Heuristics**: Logic to handle "culling" at the edges of the 4:3 screen if the HD sprite extends into the widescreen area, preventing "pop-in".

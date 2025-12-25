@@ -13,6 +13,7 @@ PPU ppu;
 #include "background.cpp"
 #include "mode7.cpp"
 #include "mode7hd.cpp"
+#include "hd-sprite.cpp"
 #include "object.cpp"
 #include "window.cpp"
 #include "serialization.cpp"
@@ -185,6 +186,7 @@ auto PPU::refresh() -> void {
 }
 
 auto PPU::load() -> bool {
+  hdSpritePack.loadByHash(cartridge.information.sha256);
   return true;
 }
 
@@ -200,6 +202,7 @@ auto PPU::power(bool reset) -> void {
     for(auto& word : vram) word = 0x0000;
     for(auto& color : cgram) color = 0x0000;
     for(auto& object : objects) object = {};
+    hdSpritePack.clear();
   }
 
   latch = {};

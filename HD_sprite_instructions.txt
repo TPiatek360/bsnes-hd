@@ -1,0 +1,81 @@
+HD Sprite Replacement Instructions for bsnes-hd
+===============================================
+
+This feature allows you to replace original SNES sprites with high-resolution images (PNG, etc.). Replaced sprites are rendered directly into the high-resolution output buffer, allowing for crisp, detailed character art that integrates seamlessly with HD Mode 7 backgrounds.
+
+Directory Structure
+-------------------
+1.  Locate your `bsnes-hd` executable folder.
+2.  Create a folder named `hd-packs` inside it.
+3.  Inside `hd-packs`, create a folder named after the **SHA256 hash** of the game ROM you want to mod.
+    *   *Note: You can find the SHA256 hash of your ROM by checking bsnes system information or using an online hash calculator.*
+    *   Example Path: `bsnes-hd/hd-packs/1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef/`
+
+Manifest File
+-------------
+Inside the game's specific hash folder, create a text file named `manifest.bml`. This file tells the emulator which original sprites to replace and with what images.
+
+**Format (BML):**
+
+```
+sprite
+  hash: <Sprite Hash>
+  path: <Image Filename>
+  scale: <Scale Factor>
+  transparent: <true/false>
+```
+
+*   **hash**: A 64-bit unsigned integer (decimal) uniquely identifying the specific sprite frame to replace. (See "Obtaining Hashes" below).
+*   **path**: The filename of the replacement image (e.g., `link_walk_down.png`). This image must be in the same folder as the manifest.
+*   **scale**: The magnification factor of your replacement image relative to the original SNES sprite.
+    *   Example: If the original sprite is 16x16 and your replacement is 64x64, `scale` is `4`.
+*   **transparent**:
+    *   `true` (Recommended): The emulator will *skip* rendering the original low-res pixel art for this sprite, showing only your HD version.
+    *   `false`: The HD sprite will be drawn *on top* of the original low-res sprite.
+
+**Example `manifest.bml`:**
+
+```
+sprite
+  hash: 1049284710293
+  path: crono_idle_01.png
+  scale: 4
+  transparent: true
+
+sprite
+  hash: 9827341928347
+  path: crono_idle_02.png
+  scale: 4
+  transparent: true
+```
+
+Obtaining Hashes
+----------------
+A "Sprite Hash" is calculated using a CRC-64 algorithm based on the sprite's properties at the moment it is rendered. This ensures that different animation frames, palettes, or orientations can be replaced individually.
+
+The hash is derived from:
+1.  **Tile Index** (Character ID)
+2.  **Name Select** (High bit of tile ID)
+3.  **Palette Index** (0-7)
+4.  **H-Flip** (Horizontal Mirroring)
+5.  **V-Flip** (Vertical Mirroring)
+6.  **Size** (Small vs Large)
+7.  **Priority** (0-3)
+
+*Currently, a development feature to "Dump" these hashes to the log while playing is required to easily find the hash for a specific sprite. (This feature is part of the roadmap).*
+
+Creating Assets
+---------------
+1.  **Format**: Use **PNG** images with an alpha channel (transparency).
+2.  **Resolution**: The image resolution **must** be exactly `OriginalWidth * Scale` by `OriginalHeight * Scale`.
+    *   *Example:* A standard large SNES sprite is 16x16. For a 4x pack, your image must be 64x64.
+3.  **Color**: You can use full 32-bit color (RGBA). You are not limited to the SNES palette.
+
+Troubleshooting
+---------------
+*   **No Replacement:**
+    *   Verify the folder name matches your ROM's SHA256 exactly.
+    *   Ensure `manifest.bml` is formatted correctly (indentation matters in BML).
+    *   Check that the `scale` matches your image dimensions.
+*   **Wrong Sprite Replaced:**
+    *   The hash might correspond to a common projectile or effect used by multiple enemies. You may need to exercise caution when replacing generic tiles.

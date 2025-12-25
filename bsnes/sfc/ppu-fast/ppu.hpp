@@ -6,6 +6,8 @@
 
 #define PPU PPUfast
 
+#include "hd-sprite.hpp"
+
 struct PPU : PPUcounter {
   alwaysinline auto interlace() const -> bool;
   alwaysinline auto overscan() const -> bool;
@@ -51,6 +53,8 @@ struct PPU : PPUcounter {
 
   //serialization.cpp
   auto serialize(serializer&) -> void;
+
+  HDSpritePack hdSpritePack;
 
 public:
   struct Source { enum : uint8 { BG1, BG2, BG3, BG4, OBJ1, OBJ2, COL }; };
@@ -332,7 +336,13 @@ public:
     auto renderMode7HD(PPU::IO::Background&, uint8 source) -> void;
     alwaysinline auto lerp(float pa, float va, float pb, float vb, float pr) -> float;
 
-    //object.cpp
+  #include "mode7hd.cpp"
+  #include "hd-sprite.hpp"
+
+  HDSpritePack hdSpritePack;
+  auto computeSpriteHash(uint16 tile, uint8 palette, bool hflip, bool vflip, bool size, uint8 priority) -> uint64_t;
+
+  //object.cpp
     auto renderObject(PPU::IO::Object&) -> void;
 
     //window.cpp

@@ -2,6 +2,16 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
   if(!self.aboveEnable && !self.belowEnable) return;
   if(ppufast.wsobj() == 2) return;
 
+  struct HDSpriteItem {
+    HDSprite* sprite;
+    int x;
+    int y_row;
+    uint8 priority;
+    bool hflip;
+    uint8 palette;
+  };
+  vector<HDSpriteItem> hdItems;
+
   uint wsobj = ppufast.wsOverride() ? 3 : ppufast.wsobj();
 
   bool windowAbove[1024];
@@ -69,6 +79,14 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
 
     x &= 511;
     y &= 255;
+
+    if(ppu.hdSpritePack.enabled) {
+      uint64_t hash = computeSpriteHash(object.character, object.nameselect, object.palette, object.hflip, object.vflip, object.size, object.priority);
+      if(auto sprite = ppu.hdSpritePack.find(hash)) {
+        hdItems.append({sprite, x, y, self.priority[object.priority], (bool)object.hflip, (uint8)object.palette});
+        if(sprite->transparentOriginal) continue;
+      }
+    }
 
     uint16 tiledataAddress = self.tiledataAddress;
     if(object.nameselect) tiledataAddress += 1 + self.nameselect << 12;
@@ -146,6 +164,62 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
     } else {
       if(self.aboveEnable && !windowAbove[ppufast.winXad(xc, false)]) plotAbove(xc, source, priority[x], mctc);
       if(self.belowEnable && !windowBelow[ppufast.winXad(xc, true)])  plotBelow(xc, source, priority[x], mctc);
+    }
+  }
+
+  if(ppu.hdSpritePack.enabled) {
+    int scale = ppu.hdScale();
+    int wss = ppu.widescreen() * scale;
+    int stride = (256 + 2 * ppu.widescreen()) * scale;
+
+    for(auto& item : hdItems) {
+      uint8 source = item.palette < 4 ? Source::OBJ1 : Source::OBJ2;
+      int tex_scale = item.sprite->scale;
+      int tex_w = item.sprite->texture.width();
+      int tex_h = item.sprite->texture.height();
+      
+      int snes_x_start = item.x;
+      if(snes_x_start > 352) snes_x_start -= 512;
+
+      for(int ys = 0; ys < scale; ys++) {
+        int tex_y = (item.y_row * scale + ys) * tex_scale / scale;
+        if(tex_y >= tex_h) continue;
+        
+        const uint8_t* data = item.sprite->texture.data();
+        uint pitch = item.sprite->texture.pitch();
+        const uint8_t* row_ptr = data + tex_y * pitch;
+        
+        for(int tex_x = 0; tex_x < tex_w; tex_x++) {
+           int offset_x_hd = tex_x * scale / tex_scale;
+           
+           if(item.hflip) {
+             offset_x_hd = (tex_w * scale / tex_scale) - 1 - offset_x_hd;
+           }
+           
+           int screen_x_hd = snes_x_start * scale + offset_x_hd;
+           int snes_x = snes_x_start + offset_x_hd / scale;
+           
+           int idx = screen_x_hd + wss + ys * stride;
+           
+           if(idx < 0 || idx >= 61440) continue;
+           
+           uint32_t color_val = *(const uint32_t*)(row_ptr + tex_x * 4);
+           if((color_val >> 24) == 0) continue;
+           
+           uint32_t final_color = color_val & 0x00ffffff;
+           
+           if(self.aboveEnable && !windowAbove[ppufast.winXad(snes_x, false)]) {
+              if(item.priority > above[idx].priority) {
+                 above[idx] = {source, item.priority, final_color};
+              }
+           }
+           if(self.belowEnable && !windowBelow[ppufast.winXad(snes_x, true)]) {
+              if(item.priority > below[idx].priority) {
+                 below[idx] = {source, item.priority, final_color};
+              }
+           }
+        }
+      }
     }
   }
 }
